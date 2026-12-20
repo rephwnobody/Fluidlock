@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries><package android:name="com.android.systemui"/><package android:name="android"/></queries>
+  <application android:label="FluidLock" android:allowBackup="false"
+               android:theme="@android:style/Theme.Material.NoActionBar">
+    <activity android:name=".SettingsActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+    <provider android:name=".Bridge" android:authorities="dev.saffet.fluidlock.config"
+      android:exported="true" android:grantUriPermissions="false"/>
+    <meta-data android:name="xposedmodule" android:value="true"/>
+    <meta-data android:name="xposeddescription" android:value="Experimental cosmetic Samsung keyguard customization"/>
+    <meta-data android:name="xposedminversion" android:value="82"/>
+    <meta-data android:name="xposedscope" android:value="com.android.systemui"/>
+  </application>
+</manifest>

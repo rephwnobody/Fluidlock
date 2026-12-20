@@ -1,0 +1,64 @@
+name: FluidLock test APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test elastic key animation math
+        run: bash tools/test-elastic.sh
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Create isolated test key or use saved test key
+        shell: bash
+        env:
+          SAVED_KEY: ${{ secrets.FLUID_TEST_KEYSTORE_BASE64 }}
+          SAVED_PASSWORD: ${{ secrets.FLUID_TEST_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/fluidlock-test.p12"
+          if [[ -n "$SAVED_KEY" && "${{ github.event_name }}" != pull_request ]]; then
+            test -n "$SAVED_PASSWORD"
+            printf '%s' "$SAVED_KEY" | base64 --decode > "$key"
+            password="$SAVED_PASSWORD"
+          else
+            password="$(openssl rand -hex 24)"
+            echo "::add-mask::$password"
+            keytool -genkeypair -storetype PKCS12 -keystore "$key" -storepass "$password" \
+              -alias fluidlock-ci -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=FluidLock CI test,O=Development,C=TR" -noprompt
+          fi
+          printf 'FLUID_TEST_KEYSTORE=%s\nFLUID_TEST_STORE_PASSWORD=%s\n' "$key" "$password" >> "$GITHUB_ENV"
+      - name: Build and verify test signature
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          mkdir -p dist
+          cp "$apk" dist/FluidLock-test.apk
+          (cd dist && sha256sum FluidLock-test.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluidLock-test
+          path: dist/
+          if-no-files-found: error
+      - name: Remove test key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fluidlock-test.p12"
